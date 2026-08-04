@@ -3,7 +3,7 @@ import sqlite3
 import pandas as pd
 from datetime import datetime
 
-# 1. Configuración y Conexión a la Base de Datos (Agregamos la columna 'categoria')
+# 1. Configuración y Conexión a la Base de Datos
 conn = sqlite3.connect('tickets_colegio.db', check_same_thread=False)
 c = conn.cursor()
 
@@ -12,6 +12,7 @@ c.execute('''
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         fecha TEXT,
         solicitante TEXT,
+        nivel TEXT,
         turno TEXT,
         ubicacion TEXT,
         problema TEXT,
@@ -22,7 +23,7 @@ c.execute('''
 ''')
 
 # Parches rápidos por si la base de datos ya existía de antes:
-for columna in ['prioridad', 'categoria']:
+for columna in ['prioridad', 'categoria', 'nivel']:
     try:
         c.execute(f"ALTER TABLE tickets ADD COLUMN {columna} TEXT")
         conn.commit()
@@ -34,48 +35,24 @@ conn.commit()
 # 2. Configuración estética de la página
 st.set_page_config(page_title="Soporte Técnico - Escuela del Jacarandá", page_icon="🌳", layout="wide")
 
-# 3. Inyección de CSS Ultra Premium (Frontend Design System)
+# 3. Inyección de CSS Ultra Premium
 st.markdown("""
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
         
+        /* FORZAR MODO CLARO A NIVEL SISTEMA */
+        :root {
+            color-scheme: light !important;
+        }
+
         .stApp {
             background-color: #f6f3f9 !important;
+            color: #1e293b !important;
             font-family: 'Plus Jakarta Sans', sans-serif;
         }
-        
-        /* BANNER INSTITUCIONAL DE FIRMA */
-        .hero-banner {
-            background: linear-gradient(135deg, #4a266d 0%, #31154c 100%);
-            border-radius: 24px;
-            padding: 40px;
-            text-align: center;
-            margin-bottom: 35px;
-            box-shadow: 0 12px 30px rgba(74, 38, 109, 0.15);
-            position: relative;
-            overflow: hidden;
-        }
-        .hero-banner::after {
-            content: "🌳";
-            position: absolute;
-            right: -20px;
-            bottom: -20px;
-            font-size: 150px;
-            opacity: 0.08;
-        }
-        .hero-banner h1 {
-            color: #ffffff !important;
-            font-size: 2.8rem !important;
-            font-weight: 800 !important;
-            margin: 0 !important;
-            letter-spacing: -0.5px;
-        }
-        .hero-banner p {
-            color: #e2d5f0 !important;
-            font-size: 1.1rem;
-            margin-top: 10px !important;
-            margin-bottom: 0 !important;
-            font-weight: 500;
+
+        p, span, label, div, h1, h2, h3, h4, h5, h6 {
+            color: inherit;
         }
         
         /* CONTADORES / METRICAS PREMIUM */
@@ -86,7 +63,8 @@ st.markdown("""
         }
         .kpi-card {
             flex: 1;
-            background: white;
+            background: #ffffff !important;
+            color: #1e293b !important;
             padding: 20px;
             border-radius: 16px;
             border: 1px solid #eee1f5;
@@ -96,11 +74,11 @@ st.markdown("""
         .kpi-value {
             font-size: 2.2rem;
             font-weight: 800;
-            color: #4a266d;
+            color: #4a266d !important;
         }
         .kpi-label {
             font-size: 0.9rem;
-            color: #64748b;
+            color: #64748b !important;
             font-weight: 600;
             text-transform: uppercase;
             margin-top: 5px;
@@ -123,7 +101,7 @@ st.markdown("""
         /* BOTONES DEL FORMULARIO PRINCIPAL */
         .stForm .stButton>button {
             background: linear-gradient(90deg, #4a266d 0%, #6a3d9a 100%) !important;
-            color: white !important;
+            color: #ffffff !important;
             font-weight: 700 !important;
             padding: 14px 30px !important;
             border-radius: 14px !important;
@@ -136,38 +114,32 @@ st.markdown("""
             background: linear-gradient(90deg, #2b7a43 0%, #3d9a56 100%) !important;
             box-shadow: 0 8px 25px rgba(43, 122, 67, 0.3) !important;
             transform: translateY(-3px);
-            color: white !important;
+            color: #ffffff !important;
         }
         
-        /* BOTONES "RESOLVER" INTERNOS DE LAS TARJETAS */
-        .ticket-card .stButton>button {
+        /* BOTON RESOLVER VERDE */
+        div.stButton > button[key^="resuelto_"] {
             background-color: #ffffff !important;
             color: #2b7a43 !important;
             border: 2px solid #2b7a43 !important;
-            padding: 6px 16px !important;
-            font-size: 0.9rem !important;
-            border-radius: 8px !important;
-            box-shadow: none !important;
-            width: auto !important;
-            float: right;
-            margin-top: -35px;
+            font-weight: 700 !important;
+            border-radius: 10px !important;
+            width: 100% !important;
         }
-        .ticket-card .stButton>button:hover {
+        div.stButton > button[key^="resuelto_"]:hover {
             background-color: #2b7a43 !important;
-            color: white !important;
-            transform: none !important;
-            box-shadow: 0 4px 10px rgba(43, 122, 67, 0.15) !important;
+            color: #ffffff !important;
         }
         
         /* TARJETAS DE TICKETS MODERNIZADAS */
         .ticket-card {
-            background-color: #ffffff;
+            background-color: #ffffff !important;
+            color: #1e293b !important;
             border-radius: 16px;
             padding: 24px;
             margin-bottom: 20px;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.015);
             border: 1px solid #f1edf5;
-            position: relative;
         }
         
         .prio-alta { border-left: 6px solid #e11d48 !important; }
@@ -183,8 +155,8 @@ st.markdown("""
             margin-bottom: 14px;
         }
         .badge-id {
-            background-color: #f3e8ff;
-            color: #4a266d;
+            background-color: #f3e8ff !important;
+            color: #4a266d !important;
             padding: 4px 12px;
             border-radius: 8px;
             font-weight: 700;
@@ -197,13 +169,13 @@ st.markdown("""
             font-size: 0.8rem;
             text-transform: uppercase;
         }
-        .bg-alta { background-color: #ffe4e6; color: #b91c1c; }
-        .bg-media { background-color: #fef3c7; color: #b45309; }
-        .bg-baja { background-color: #f3e8ff; color: #6a3d9a; }
+        .bg-alta { background-color: #ffe4e6 !important; color: #b91c1c !important; }
+        .bg-media { background-color: #fef3c7 !important; color: #b45309 !important; }
+        .bg-baja { background-color: #f3e8ff !important; color: #6a3d9a !important; }
         
         .badge-sector {
-            background-color: #e2f2e7;
-            color: #2b7a43;
+            background-color: #e2f2e7 !important;
+            color: #2b7a43 !important;
             padding: 5px 14px;
             border-radius: 8px;
             font-weight: 700;
@@ -213,26 +185,28 @@ st.markdown("""
         .stTabs [data-baseweb="tab"] { font-size: 16px !important; font-weight: 700 !important; }
         .stTabs [aria-selected="true"] { color: #4a266d !important; border-bottom-color: #4a266d !important; }
         
-        /* Caja de Tips Dinámicos */
         .tip-box {
-            background-color: #f0fdf4;
+            background-color: #f0fdf4 !important;
             border-left: 4px solid #16a34a;
             padding: 15px;
             border-radius: 12px;
             margin-top: 15px;
             font-size: 0.9rem;
-            color: #166534;
+            color: #166534 !important;
         }
     </style>
 """, unsafe_allow_html=True)
 
-# 4. Banner de Encabezado Premium
-st.markdown("""
-    <div class="hero-banner">
-        <h1>🌳 Sistema de Soporte Jacarandá</h1>
-        <p>Centro de Gestión Tecnológica — Niveles Inicial, Primario y Secundario</p>
-    </div>
-""", unsafe_allow_html=True)
+# 4. LOGO CENTRADO (Reemplaza al banner violeta)
+col_head1, col_head2, col_head3 = st.columns([1, 2, 1])
+with col_head2:
+    try:
+        st.image("logo.jpg", use_container_width=True)
+    except Exception:
+        try:
+            st.image("LOGO_JACA_16_9.jpg", use_container_width=True)
+        except Exception:
+            st.title("🌳 Escuela del Jacarandá")
 
 tab1, tab2 = st.tabs(["📝 Formulario de Incidencias", "🔒 Consola Técnica Especializada"])
 
@@ -244,6 +218,7 @@ with tab1:
         col_doc1, col_doc2 = st.columns(2)
         with col_doc1:
             solicitante = st.text_input("Nombre y Apellido / Cargo (ej: Prof. Rodríguez)")
+            nivel = st.selectbox("Nivel Educativo:", ["Nivel Inicial", "Nivel Primario", "Nivel Secundario"])
             turno = st.selectbox("Turno en el que ocurre:", ["Mañana", "Tarde", "Noche"])
             categoria = st.selectbox("Tipo de dispositivo / Falla:", ["💻 Netbook / PC de Escritorio", "📹 Proyector / TV / Pantalla", "🌐 Conectividad (Wi-Fi o Internet)", "🖨️ Impresora / Periféricos", "⚙️ Otro problema"])
         with col_doc2:
@@ -257,16 +232,14 @@ with tab1:
             if solicitante and ubicacion and problema:
                 fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M")
                 c.execute('''
-                    INSERT INTO tickets (fecha, solicitante, turno, ubicacion, problema, prioridad, categoria, estado)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ''', (fecha_actual, solicitante, turno, ubicacion, problema, prioridad, categoria, "Pendiente"))
+                    INSERT INTO tickets (fecha, solicitante, nivel, turno, ubicacion, problema, prioridad, categoria, estado)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (fecha_actual, solicitante, nivel, turno, ubicacion, problema, prioridad, categoria, "Pendiente"))
                 conn.commit()
-                # TU LINEA MODIFICADA BREVE ACA ABAJO:
-                st.success(f"🎉 ¡Reporte enviado con éxito! ")
+                st.success("🎉 ¡Reporte enviado con éxito!")
             else:
                 st.error("Por favor, completá los campos obligatorios para enviar el ticket.")
                 
-    # Mensaje de sugerencia dinámico para evitar viajes al dope
     st.markdown("""
         <div class="tip-box">
             <strong>💡 Tip rápido antes de reportar:</strong> Si el proyector de tu aula no da imagen, recordá presionar las teclas <strong>Windows + P</strong> en tu netbook y seleccionar <em>"Duplicar"</em>. Si la falla es de internet, verificá que el interruptor físico de Wi-Fi del equipo esté encendido.
@@ -281,13 +254,11 @@ with tab2:
     if password_ingresada == "270206":
         st.success("🔓 Modo Administrador Activado")
         
-        # Consultar datos actuales
         df = pd.read_sql_query("SELECT * FROM tickets ORDER BY id DESC", conn)
         
         if df.empty:
             st.info("¡Gran trabajo! No hay ningún ticket pendiente en la escuela.")
         else:
-            # METRICAS DINÁMICAS
             total_tickets = len(df)
             urgentes = len(df[df['prioridad'].str.contains('Alta', na=False)])
             manana = len(df[df['turno'] == 'Mañana'])
@@ -319,10 +290,11 @@ with tab2:
             
             st.markdown("<h4 style='color:#4a266d; margin-top:20px;'>Cola de Trabajo Activa</h4>", unsafe_allow_html=True)
             
-            # RENDER DE LAS TARJETAS CON BOTÓN INCORPORADO
+            # MOSTRAR CARDS Y BOTÓN CON COLUMNAS NATIVAS DE STREAMLIT (SIN ERRORES)
             for index, row in df_filtrado.iterrows():
                 prio_str = str(row['prioridad'])
                 cat_str = str(row['categoria']) if row['categoria'] else "💻 Falla General"
+                nivel_str = str(row['nivel']) if row['nivel'] else "Sin Nivel"
                 
                 if "Alta" in prio_str:
                     clase_prio = "prio-alta"
@@ -334,34 +306,36 @@ with tab2:
                     clase_prio = "prio-baja"
                     badge_prio_html = '<span class="badge-prio bg-baja">👍 Prioridad Baja</span>'
                 
-                # Caja de la tarjeta (HTML)
-                st.markdown(f"""
-                    <div class="ticket-card {clase_prio}">
-                        <div class="ticket-header">
-                            <div>
-                                <span class="badge-id">ID #{row['id']}</span>
-                                <span style="margin-left:12px; font-weight:600; color:#1e293b;">👤 {row['solicitante']}</span>
-                                <span style="color:#64748b; font-size:0.9rem; margin-left:8px;">({row['turno']})</span>
-                            </div>
-                            <div>
-                                {badge_prio_html}
-                                <span class="badge-sector" style="margin-left:10px;">📍 {row['ubicacion']}</span>
-                            </div>
-                        </div>
-                        <div style="font-size:1.05rem; color:#334155; line-height:1.5; padding-right:150px;">
-                            <span style="font-size:1.2rem; margin-right:5px;">{cat_str.split()[0]}</span> 
-                            <strong>[{cat_str.replace(cat_str.split()[0], '').strip()}]:</strong> {row['problema']}
-                        </div>
-                        <div style="text-align:right; font-size:0.8rem; color:#94a3b8; margin-top:12px; font-weight:500;">
-                            📅 Reportado: {row['fecha']}
-                        </div>
-                    </div>
-                """, unsafe_allow_html=True)
+                col_card, col_btn = st.columns([5, 1])
                 
-                # BOTÓN RESOLVER MAGICO (Aparece flotando a la derecha adentro de la card)
-                # Usamos una subcolumna invisible para posicionarlo bien sin romper el layout
-                with st.container():
-                    if st.button("Resolver", key=f"resuelto_{row['id']}"):
+                with col_card:
+                    st.markdown(f"""
+                        <div class="ticket-card {clase_prio}">
+                            <div class="ticket-header">
+                                <div>
+                                    <span class="badge-id">ID #{row['id']}</span>
+                                    <span style="margin-left:12px; font-weight:600; color:#1e293b;">👤 {row['solicitante']}</span>
+                                    <span style="color:#64748b; font-size:0.9rem; margin-left:8px;">({nivel_str} - {row['turno']})</span>
+                                </div>
+                                <div>
+                                    {badge_prio_html}
+                                    <span class="badge-sector" style="margin-left:10px;">📍 {row['ubicacion']}</span>
+                                </div>
+                            </div>
+                            <div style="font-size:1.05rem; color:#334155; line-height:1.5;">
+                                <span style="font-size:1.2rem; margin-right:5px;">{cat_str.split()[0]}</span> 
+                                <strong>[{cat_str.replace(cat_str.split()[0], '').strip()}]:</strong> {row['problema']}
+                            </div>
+                            <div style="text-align:right; font-size:0.8rem; color:#94a3b8; margin-top:12px; font-weight:500;">
+                                📅 Reportado: {row['fecha']}
+                            </div>
+                        </div>
+                    """, unsafe_allow_html=True)
+                
+                with col_btn:
+                    st.write("") # Espaciador para alinear verticalmente con la tarjeta
+                    st.write("")
+                    if st.button("✔ Resolver", key=f"resuelto_{row['id']}"):
                         c.execute("DELETE FROM tickets WHERE id = ?", (row['id'],))
                         conn.commit()
                         st.success(f"Ticket #{row['id']} cerrado.")
@@ -369,8 +343,3 @@ with tab2:
                         
     elif password_ingresada != "":
         st.error("❌ Código incorrecto. Acceso restringido al departamento técnico.")
-
-
-
-        #Para iniciar el codigo tenes que poner una terminal (View ---> Terminal) y de ahi pones esto: python -m streamlit run app.py
-        #xd
