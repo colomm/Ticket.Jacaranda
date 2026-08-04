@@ -10,13 +10,11 @@ from email.mime.multipart import MIMEMultipart
 conn = sqlite3.connect('tickets_colegio.db', check_same_thread=False)
 c = conn.cursor()
 
-# Crear tabla con soporte para estado y resoluciones
 c.execute('''
     CREATE TABLE IF NOT EXISTS tickets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         fecha TEXT,
         solicitante TEXT,
-        email TEXT,
         nivel TEXT,
         turno TEXT,
         ubicacion TEXT,
@@ -28,12 +26,10 @@ c.execute('''
     )
 ''')
 
-# Agregar columnas si la base de datos ya existía previamente
 columnas_nuevas = [
     ('prioridad', 'TEXT'),
     ('categoria', 'TEXT'),
     ('nivel', 'TEXT'),
-    ('email', 'TEXT'),
     ('fecha_resolucion', 'TEXT')
 ]
 
@@ -46,11 +42,11 @@ for col_nombre, col_tipo in columnas_nuevas:
 
 conn.commit()
 
-# Función para enviar notificaciones por correo electrónico
-def enviar_email_notificacion(ticket_id, solicitante, ubicacion, prioridad, problema, email_docente=""):
+# Función para enviar notificaciones al Administrador de Soporte
+def enviar_email_notificacion(ticket_id, solicitante, ubicacion, prioridad, problema):
     try:
         if "email" not in st.secrets:
-            return  # No hay configuración de email cargada en Secrets
+            return
             
         smtp_server = st.secrets["email"]["smtp_server"]
         smtp_port = int(st.secrets["email"]["smtp_port"])
@@ -58,14 +54,13 @@ def enviar_email_notificacion(ticket_id, solicitante, ubicacion, prioridad, prob
         sender_password = st.secrets["email"]["sender_password"]
         admin_email = st.secrets["email"]["admin_email"]
 
-        # 1. Email al Administrador de Soporte
         msg_admin = MIMEMultipart()
         msg_admin['From'] = sender_email
         msg_admin['To'] = admin_email
         msg_admin['Subject'] = f"🚨 [{prioridad.split('/')[0].strip()}] Nuevo Ticket #{ticket_id} - {ubicacion}"
 
         cuerpo_admin = f"""
-         Se ha registrado un nuevo ticket de soporte en la Escuela del Jacarandá:
+        Se ha registrado un nuevo ticket de soporte en la Escuela del Jacarandá:
 
         • ID Ticket: #{ticket_id}
         • Solicitante: {solicitante}
@@ -81,28 +76,9 @@ def enviar_email_notificacion(ticket_id, solicitante, ubicacion, prioridad, prob
         server.starttls()
         server.login(sender_email, sender_password)
         server.sendmail(sender_email, admin_email, msg_admin.as_string())
-
-        # 2. Email de confirmación al docente (si ingresó casilla)
-        if email_docente:
-            msg_user = MIMEMultipart()
-            msg_user['From'] = sender_email
-            msg_user['To'] = email_docente
-            msg_user['Subject'] = f"Confirmación de Ticket #{ticket_id} - Soporte Jacarandá"
-
-            cuerpo_user = f"""
-            Hola {solicitante},
-
-            Recibimos tu solicitud de soporte técnico para el sector "{ubicacion}".
-            Tu número de ticket asignado es #{ticket_id}.
-
-            El equipo técnico revisará el inconveniente a la brevedad.
-            """
-            msg_user.attach(MIMEText(cuerpo_user, 'plain'))
-            server.sendmail(sender_email, email_docente, msg_user.as_string())
-
         server.quit()
     except Exception as e:
-        st.warning(f"Ticket registrado. Nota: No se pudo enviar la notificación por correo ({e}).")
+        pass
 
 # 2. Configuración estética
 st.set_page_config(page_title="Soporte Técnico - Escuela del Jacarandá", page_icon="🌳", layout="wide")
@@ -225,6 +201,7 @@ st.markdown("""
         .prio-alta { border-left: 6px solid #e11d48 !important; }
         .prio-media { border-left: 6px solid #f59e0b !important; }
         .prio-baja { border-left: 6px solid #6a3d9a !important; }
+        .prio-resuelto { border-left: 6px solid #2b7a43 !important; }
         
         .ticket-header {
             display: flex;
@@ -252,6 +229,7 @@ st.markdown("""
         .bg-alta { background-color: #ffe4e6 !important; color: #b91c1c !important; }
         .bg-media { background-color: #fef3c7 !important; color: #b45309 !important; }
         .bg-baja { background-color: #f3e8ff !important; color: #6a3d9a !important; }
+        .bg-resuelto { background-color: #dcfce7 !important; color: #15803d !important; }
         
         .badge-sector {
             background-color: #e2f2e7 !important;
@@ -291,7 +269,7 @@ st.markdown("""
 
 tab1, tab2 = st.tabs(["📝 Formulario de Incidencias", "🔒 Consola Técnica Especializada"])
 
-# PESTAÑA 1: Formulario Docente
+# PESTAÑA 1: Formulario
 with tab1:
     col_main, col_side = st.columns([2.8, 1.2])
     
@@ -302,7 +280,6 @@ with tab1:
             col_doc1, col_doc2 = st.columns(2)
             with col_doc1:
                 solicitante = st.text_input("Nombre y Apellido / Cargo:", placeholder="Ej: Prof. Rodríguez")
-                email_docente = st.text_input("Email (Opcional, para aviso de estado):", placeholder="ejemplo@jacaranda.edu.ar")
                 nivel = st.selectbox("Nivel Educativo / Área:", [
                     "Nivel Inicial", 
                     "Nivel Primario", 
@@ -333,13 +310,13 @@ with tab1:
                 if solicitante and ubicacion and problema:
                     fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M")
                     c.execute('''
-                        INSERT INTO tickets (fecha, solicitante, email, nivel, turno, ubicacion, problema, prioridad, categoria, estado)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ''', (fecha_actual, solicitante, email_docente, nivel, turno, ubicacion, problema, prioridad, categoria, "Pendiente"))
+                        INSERT INTO tickets (fecha, solicitante, nivel, turno, ubicacion, problema, prioridad, categoria, estado)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (fecha_actual, solicitante, nivel, turno, ubicacion, problema, prioridad, categoria, "Pendiente"))
                     conn.commit()
                     
                     nuevo_id = c.lastrowid
-                    enviar_email_notificacion(nuevo_id, solicitante, ubicacion, prioridad, problema, email_docente)
+                    enviar_email_notificacion(nuevo_id, solicitante, ubicacion, prioridad, problema)
                     
                     st.success("🎉 ¡Reporte registrado correctamente! El equipo técnico lo revisará a la brevedad.")
                 else:
@@ -370,7 +347,6 @@ with tab2:
     if password_ingresada == "270206":
         st.success("🔓 Modo Administrador Activado")
         
-        # Sub-pestañas dentro del Panel Admin
         subtab_activos, subtab_historial = st.tabs(["📋 Tickets Activos", "📊 Historial y Métricas"])
         
         with subtab_activos:
@@ -458,28 +434,81 @@ with tab2:
                             st.success(f"Ticket #{row['id']} marcado como resuelto.")
                             st.rerun()
 
-        # SUBPESTAÑA HISTORIAL Y EXPORTACIÓN A EXCEL
+        # SUBPESTAÑA HISTORIAL ESTILIZADA
         with subtab_historial:
-            st.markdown("<h4>Historial Completo de Mantenimiento</h4>", unsafe_allow_html=True)
+            st.markdown("<h4 style='color:#4a266d; margin-bottom:15px;'>Registro Histórico de Incidencias</h4>", unsafe_allow_html=True)
             
             df_todos = pd.read_sql_query("SELECT * FROM tickets ORDER BY id DESC", conn)
             
             if df_todos.empty:
                 st.info("No hay registros guardados en la base de datos.")
             else:
-                total_resueltos = len(df_todos[df_todos['estado'] == 'Resuelto'])
-                st.write(f"Total de tickets historicos registrados: **{len(df_todos)}** | Solucionados: **{total_resueltos}**")
+                total_registrados = len(df_todos)
+                df_resueltos = df_todos[df_todos['estado'] == 'Resuelto']
+                total_resueltos = len(df_resueltos)
                 
-                # Botón de Descarga Excel / CSV
-                csv_data = df_todos.to_csv(index=False).encode('utf-8')
-                st.download_button(
-                    label="📥 Descargar Reporte Completo (CSV/Excel)",
-                    data=csv_data,
-                    file_name=f"reporte_mantenimiento_{datetime.now().strftime('%Y%m%d')}.csv",
-                    mime="text/csv"
-                )
+                # Tarjetas resumen
+                st.markdown(f"""
+                    <div class="kpi-container">
+                        <div class="kpi-card">
+                            <div class="kpi-value">{total_registrados}</div>
+                            <div class="kpi-label">Total Histórico</div>
+                        </div>
+                        <div class="kpi-card" style="border-bottom: 4px solid #2b7a43;">
+                            <div class="kpi-value" style="color: #2b7a43;">{total_resueltos}</div>
+                            <div class="kpi-label">Resueltos</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-value" style="color: #6a3d9a;">{total_registrados - total_resueltos}</div>
+                            <div class="kpi-label">Pendientes</div>
+                        </div>
+                    </div>
+                """, unsafe_allow_html=True)
                 
-                st.dataframe(df_todos, use_container_width=True)
+                col_btn, col_blank = st.columns([1.5, 2.5])
+                with col_btn:
+                    csv_data = df_todos.to_csv(index=False).encode('utf-8')
+                    st.download_button(
+                        label="📥 Exportar Reporte Completo (CSV)",
+                        data=csv_data,
+                        file_name=f"historial_mantenimiento_{datetime.now().strftime('%Y%m%d')}.csv",
+                        mime="text/csv",
+                        use_container_width=True
+                    )
+                
+                st.markdown("<h4 style='color:#4a266d; margin-top:20px; margin-bottom:15px;'>Tickets Solucionados</h4>", unsafe_allow_html=True)
+                
+                if df_resueltos.empty:
+                    st.info("Todavía no hay tickets marcados como resueltos.")
+                else:
+                    for index, row in df_resueltos.iterrows():
+                        cat_str = str(row['categoria']) if row['categoria'] else "💻 Falla General"
+                        fecha_res = row['fecha_resolucion'] if row['fecha_resolucion'] else "Completado"
+                        nivel_str = str(row['nivel']) if row['nivel'] else "Sin Nivel"
+                        
+                        st.markdown(f"""
+                            <div class="ticket-card prio-resuelto">
+                                <div class="ticket-header">
+                                    <div>
+                                        <span class="badge-id">ID #{row['id']}</span>
+                                        <span style="margin-left:10px; font-weight:600; color:#1e293b;">👤 {row['solicitante']}</span>
+                                        <span style="color:#64748b; font-size:0.85rem; margin-left:6px;">({nivel_str} - {row['turno']})</span>
+                                    </div>
+                                    <div>
+                                        <span class="badge-prio bg-resuelto">✔ Resuelto</span>
+                                        <span class="badge-sector" style="margin-left:8px;">📍 {row['ubicacion']}</span>
+                                    </div>
+                                </div>
+                                <div style="font-size:1rem; color:#334155; line-height:1.4;">
+                                    <span style="font-size:1.1rem; margin-right:4px;">{cat_str.split()[0]}</span> 
+                                    <strong>[{cat_str.replace(cat_str.split()[0], '').strip()}]:</strong> {row['problema']}
+                                </div>
+                                <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:#94a3b8; margin-top:10px; border-top:1px dashed #f1edf5; padding-top:8px;">
+                                    <span>📅 Reportado: {row['fecha']}</span>
+                                    <span>✅ Solucionado: {fecha_res}</span>
+                                </div>
+                            </div>
+                        """, unsafe_allow_html=True)
 
     elif password_ingresada != "":
         st.error("❌ Código incorrecto. Acceso restringido al departamento técnico.")
