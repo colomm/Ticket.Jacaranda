@@ -31,10 +31,10 @@ for columna in ['prioridad', 'categoria', 'nivel']:
 
 conn.commit()
 
-# 2. Configuración estética de la página (layout ajustado)
+# 2. Configuración estética de la página
 st.set_page_config(page_title="Soporte Técnico - Escuela del Jacarandá", page_icon="🌳", layout="wide")
 
-# 3. CSS para ajustar el ancho y densificar el contenido
+# 3. CSS con ajustes de márgenes, logo y bordes de inputs
 st.markdown("""
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
@@ -49,10 +49,9 @@ st.markdown("""
             font-family: 'Plus Jakarta Sans', sans-serif;
         }
 
-        /* LIMITAR EL ANCHO MÁXIMO PARA QUE NO SE VEA VACÍO EN PANTALLAS GRANDES */
         .block-container {
             max-width: 1100px !important;
-            padding-top: 2rem !important;
+            padding-top: 3.5rem !important; /* MÁS MARGEN SUPERIOR PARA BAJAR EL LOGO */
             padding-bottom: 3rem !important;
         }
 
@@ -60,27 +59,31 @@ st.markdown("""
             color: inherit;
         }
 
-        /* BANNER ENCABEZADO */
-        .hero-banner {
-            background: #ffffff;
-            border-radius: 20px;
-            padding: 20px 30px;
-            border: 1px solid #ebdff5;
-            box-shadow: 0 10px 25px rgba(74, 38, 109, 0.03);
-            margin-bottom: 25px;
-            text-align: center;
+        /* BORDES Y SOMBRAS CLARAS EN LOS INPUTS (PARA VER DÓNDE CLICKEAR) */
+        .stTextInput div[data-baseweb="input"] {
+            background-color: #ffffff !important;
+            border: 2px solid #cbd5e1 !important;
+            border-radius: 12px !important;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03) !important;
+            transition: all 0.2s ease !important;
         }
         
+        .stTextInput div[data-baseweb="input"]:focus-within {
+            border-color: #6a3d9a !important;
+            box-shadow: 0 0 0 3px rgba(106, 61, 154, 0.15) !important;
+        }
+
+        /* STATUS BADGES */
         .status-badge {
             display: inline-block;
             background-color: #f0fdf4;
             color: #166534;
             border: 1px solid #bbf7d0;
-            padding: 4px 12px;
+            padding: 5px 14px;
             border-radius: 20px;
             font-size: 0.85rem;
             font-weight: 600;
-            margin-top: 8px;
+            margin-top: 10px;
         }
 
         /* FORMULARIO Y CONTENEDORES */
@@ -97,7 +100,6 @@ st.markdown("""
             font-weight: 700 !important;
         }
         
-        /* TARJETAS DE INFORMACIÓN LATERAL */
         .info-card {
             background-color: #ffffff;
             border: 1px solid #ebdff5;
@@ -228,8 +230,8 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# 4. ENCABEZADO CENTRADO CON INFORMACIÓN ADICIONAL
-col_a, col_b, col_c = st.columns([1, 2, 1])
+# 4. ENCABEZADO CENTRADO (LOGO AGRANDADO)
+col_a, col_b, col_c = st.columns([0.2, 3.6, 0.2]) # MÁS ANCHO PARA AGRANDAR EL LOGO
 with col_b:
     imagen_encontrada = False
     for archivo in ["logo.jpg", "logo.JPG", "logo.png", "logo.PNG", "LOGO_JACA_16_9.jpg"]:
@@ -243,16 +245,17 @@ with col_b:
     if not imagen_encontrada:
         st.title("🌳 Escuela del Jacarandá")
 
+# HORARIO ACTUALIZADO: 09:00 A 12:00 HS
 st.markdown("""
     <div style="text-align: center; margin-bottom: 25px;">
         <span class="status-badge">🟢 Mesa de Ayuda Activa</span>
-        <span class="status-badge" style="background-color: #f1f5f9; color: #475569; border-color: #e2e8f0; margin-left: 8px;">⏰ Atención: 07:30 a 18:00 hs</span>
+        <span class="status-badge" style="background-color: #f1f5f9; color: #475569; border-color: #e2e8f0; margin-left: 8px;">⏰ Atención: 09:00 a 12:00 hs</span>
     </div>
 """, unsafe_allow_html=True)
 
 tab1, tab2 = st.tabs(["📝 Formulario de Incidencias", "🔒 Consola Técnica Especializada"])
 
-# PESTAÑA 1: Formulario con barra lateral
+# PESTAÑA 1: Formulario
 with tab1:
     col_main, col_side = st.columns([2.8, 1.2])
     
@@ -263,7 +266,14 @@ with tab1:
             col_doc1, col_doc2 = st.columns(2)
             with col_doc1:
                 solicitante = st.text_input("Nombre y Apellido / Cargo:", placeholder="Ej: Prof. Rodríguez")
-                nivel = st.selectbox("Nivel Educativo:", ["Nivel Inicial", "Nivel Primario", "Nivel Secundario"])
+                # AGREGADAS LAS OPCIONES "ADMINISTRACIÓN" Y "DIRECCIÓN"
+                nivel = st.selectbox("Nivel Educativo / Área:", [
+                    "Nivel Inicial", 
+                    "Nivel Primario", 
+                    "Nivel Secundario", 
+                    "Administración", 
+                    "Dirección"
+                ])
                 turno = st.selectbox("Turno:", ["Mañana", "Tarde", "Noche"])
                 categoria = st.selectbox("Tipo de dispositivo / Falla:", [
                     "💻 Netbook / PC de Escritorio", 
@@ -316,7 +326,7 @@ with tab1:
 # PESTAÑA 2: Panel Admin
 with tab2:
     st.markdown("<h3>Identificación Requerida</h3>", unsafe_allow_html=True)
-    password_ingresada = st.text_input("Ingresá el código de acceso administrador:", type="password")
+    password_ingresada = st.text_input("Ingresá el código de acceso administrador:", type="password", placeholder="Ingresá la contraseña aquí...")
     
     if password_ingresada == "270206":
         st.success("🔓 Modo Administrador Activado")
