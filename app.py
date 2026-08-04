@@ -40,6 +40,7 @@ st.markdown("""
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
         
+        /* FORZAR MODO CLARO A NIVEL SISTEMA */
         :root {
             color-scheme: light !important;
         }
@@ -52,19 +53,6 @@ st.markdown("""
 
         p, span, label, div, h1, h2, h3, h4, h5, h6 {
             color: inherit;
-        }
-
-        /* BANNER CABECERA ELEGANTE */
-        .brand-header-card {
-            background-color: #ffffff;
-            border-radius: 20px;
-            padding: 15px 30px;
-            border: 1px solid #ebdff5;
-            box-shadow: 0 10px 25px rgba(74, 38, 109, 0.03);
-            margin-bottom: 25px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
         }
         
         /* CONTADORES / METRICAS PREMIUM */
@@ -209,22 +197,16 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# 4. ENCABEZADO ESTILIZADO CON LOGO CONTROLADO
-col_logo_left, col_logo_center, col_logo_right = st.columns([1, 2, 1])
-
-with col_logo_center:
-    # Contenedor limpio para el logo
-    imagen_encontrada = False
-    for archivo in ["logo.jpg", "logo.JPG", "logo.png", "logo.PNG", "LOGO_JACA_16_9.jpg"]:
+# 4. LOGO CENTRADO (Reemplaza al banner violeta)
+col_head1, col_head2, col_head3 = st.columns([1, 2, 1])
+with col_head2:
+    try:
+        st.image("logo.jpg", use_container_width=True)
+    except Exception:
         try:
-            st.image(archivo, width=320)
-            imagen_encontrada = True
-            break
+            st.image("LOGO_JACA_16_9.jpg", use_container_width=True)
         except Exception:
-            continue
-            
-    if not imagen_encontrada:
-        st.title("🌳 Escuela del Jacarandá")
+            st.title("🌳 Escuela del Jacarandá")
 
 tab1, tab2 = st.tabs(["📝 Formulario de Incidencias", "🔒 Consola Técnica Especializada"])
 
@@ -247,7 +229,7 @@ with tab1:
         boton_enviar = st.form_submit_button("Enviar Reporte a Soporte")
         
         if boton_enviar:
-            if solicitante and ubicacion and problem:
+            if solicitante and ubicacion and problema:
                 fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M")
                 c.execute('''
                     INSERT INTO tickets (fecha, solicitante, nivel, turno, ubicacion, problema, prioridad, categoria, estado)
@@ -308,6 +290,7 @@ with tab2:
             
             st.markdown("<h4 style='color:#4a266d; margin-top:20px;'>Cola de Trabajo Activa</h4>", unsafe_allow_html=True)
             
+            # MOSTRAR CARDS Y BOTÓN CON COLUMNAS NATIVAS DE STREAMLIT (SIN ERRORES)
             for index, row in df_filtrado.iterrows():
                 prio_str = str(row['prioridad'])
                 cat_str = str(row['categoria']) if row['categoria'] else "💻 Falla General"
@@ -350,7 +333,7 @@ with tab2:
                     """, unsafe_allow_html=True)
                 
                 with col_btn:
-                    st.write("")
+                    st.write("") # Espaciador para alinear verticalmente con la tarjeta
                     st.write("")
                     if st.button("✔ Resolver", key=f"resuelto_{row['id']}"):
                         c.execute("DELETE FROM tickets WHERE id = ?", (row['id'],))
