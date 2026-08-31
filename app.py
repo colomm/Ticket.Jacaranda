@@ -2,73 +2,14 @@ import streamlit as st
 import pandas as pd
 from datetime import datetime
 from supabase import create_client, Client
-
-# Conexión
-url: str = st.secrets["SUPABASE_URL"]
-key: str = st.secrets["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
-
-# Guardar ticket nuevo
-# (Dentro del bloque 'if boton_enviar:')
-data = {
-    "fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
-    "solicitante": solicitante,
-    "nivel": nivel,
-    "turno": turno,
-    "ubicacion": ubicacion,
-    "problema": problema,
-    "prioridad": prioridad,
-    "categoria": categoria,
-    "estado": "Pendiente"
-}
-supabase.table("tickets").insert(data).execute()
-
-# Cargar tickets (En la pestaña de Admin)
-response = supabase.table("tickets").select("*").order("id", desc=True).execute()
-df = pd.DataFrame(response.data)
-
-# Resolver/Borrar ticket
-# (Dentro del botón '✔ Resolver')
-supabase.table("tickets").delete().eq("id", row['id']).execute()
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
-# 1. Configuración y Conexión a la Base de Datos
-conn = sqlite3.connect('tickets_colegio.db', check_same_thread=False)
-c = conn.cursor()
-
-c.execute('''
-    CREATE TABLE IF NOT EXISTS tickets (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        fecha TEXT,
-        solicitante TEXT,
-        nivel TEXT,
-        turno TEXT,
-        ubicacion TEXT,
-        problema TEXT,
-        prioridad TEXT,
-        categoria TEXT,
-        estado TEXT DEFAULT 'Pendiente',
-        fecha_resolucion TEXT
-    )
-''')
-
-columnas_nuevas = [
-    ('prioridad', 'TEXT'),
-    ('categoria', 'TEXT'),
-    ('nivel', 'TEXT'),
-    ('fecha_resolucion', 'TEXT')
-]
-
-for col_nombre, col_tipo in columnas_nuevas:
-    try:
-        c.execute(f"ALTER TABLE tickets ADD COLUMN {col_nombre} {col_tipo}")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass
-
-conn.commit()
+# 1. Conexión a Supabase
+url: str = st.secrets["SUPABASE_URL"]
+key: str = st.secrets["SUPABASE_KEY"]
+supabase: Client = create_client(url, key)
 
 # Función para enviar notificaciones al Administrador de Soporte
 def enviar_email_notificacion(ticket_id, solicitante, ubicacion, prioridad, problema):
@@ -105,7 +46,7 @@ def enviar_email_notificacion(ticket_id, solicitante, ubicacion, prioridad, prob
         server.login(sender_email, sender_password)
         server.sendmail(sender_email, admin_email, msg_admin.as_string())
         server.quit()
-    except Exception as e:
+    except Exception:
         pass
 
 # 2. Configuración estética
@@ -337,16 +278,25 @@ with tab1:
             if boton_enviar:
                 if solicitante and ubicacion and problema:
                     fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M")
-                    c.execute('''
-                        INSERT INTO tickets (fecha, solicitante, nivel, turno, ubicacion, problema, prioridad, categoria, estado)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ''', (fecha_actual, solicitante, nivel, turno, ubicacion, problema, prioridad, categoria, "Pendiente"))
-                    conn.commit()
                     
-                    nuevo_id = c.lastrowid
-                    enviar_email_notificacion(nuevo_id, solicitante, ubicacion, prioridad, problema)
+                    data_ticket = {
+                        "fecha": fecha_actual,
+                        "solicitante": solicitante,
+                        "nivel": nivel,
+                        "turno": turno,
+                        "ubicacion": ubicacion,
+                        "problema": problema,
+                        "prioridad": prioridad,
+                        "categoria": categoria,
+                        "estado": "Pendiente"
+                    }
                     
-                    st.success("🎉 ¡Reporte registrado correctamente! El equipo técnico lo revisará a la brevedad.")
+                    res = supabase.table("tickets").insert(data_ticket).execute()
+                    
+                    if res.data:
+                        nuevo_id = res.data[0]['id']
+                        enviar_email_notificacion(nuevo_id, solicitante, ubicacion, prioridad, problema)
+                        st.success("🎉 ¡Reporte registrado correctamente! El equipo técnico lo revisará a la brevedad.")
                 else:
                     st.error("Por favor, completá los campos obligatorios antes de enviar.")
 
@@ -378,15 +328,17 @@ with tab2:
         subtab_activos, subtab_historial = st.tabs(["📋 Tickets Activos", "📊 Historial y Métricas"])
         
         with subtab_activos:
-            df_pendientes = pd.read_sql_query("SELECT * FROM tickets WHERE estado = 'Pendiente' OR estado IS NULL ORDER BY id DESC", conn)
+            # Consulta a Supabase para tickets pendientes
+            res_pendientes = supabase.table("tickets").select("*").or_("estado.eq.Pendiente,estado.is.null").order("id", desc=True).execute()
+            df_pendientes = pd.DataFrame(res_pendientes.data)
             
             if df_pendientes.empty:
                 st.info("¡Excelente! No hay tickets pendientes registrados.")
             else:
                 total_tickets = len(df_pendientes)
-                urgentes = len(df_pendientes[df_pendientes['prioridad'].str.contains('Alta', na=False)])
-                manana = len(df_pendientes[df_pendientes['turno'] == 'Mañana'])
-                tarde = len(df_pendientes[df_pendientes['turno'] == 'Tarde'])
+                urgentes = len(df_pendientes[df_pendientes['prioridad'].str.contains('Alta', na=False)]) if 'prioridad' in df_pendientes.columns else 0
+                manana = len(df_pendientes[df_pendientes['turno'] == 'Mañana']) if 'turno' in df_pendientes.columns else 0
+                tarde = len(df_pendientes[df_pendientes['turno'] == 'Tarde']) if 'turno' in df_pendientes.columns else 0
                 
                 st.markdown(f"""
                     <div class="kpi-container">
@@ -413,9 +365,9 @@ with tab2:
                 df_filtrado = df_pendientes[df_pendientes["turno"].isin(turnos_sel)]
                 
                 for index, row in df_filtrado.iterrows():
-                    prio_str = str(row['prioridad'])
-                    cat_str = str(row['categoria']) if row['categoria'] else "💻 Falla General"
-                    nivel_str = str(row['nivel']) if row['nivel'] else "Sin Nivel"
+                    prio_str = str(row.get('prioridad', ''))
+                    cat_str = str(row.get('categoria', '')) if row.get('categoria') else "💻 Falla General"
+                    nivel_str = str(row.get('nivel', '')) if row.get('nivel') else "Sin Nivel"
                     
                     if "Alta" in prio_str:
                         clase_prio = "prio-alta"
@@ -457,8 +409,11 @@ with tab2:
                         st.write("")
                         if st.button("✔ Resolver", key=f"resuelto_{row['id']}"):
                             fecha_res = datetime.now().strftime("%Y-%m-%d %H:%M")
-                            c.execute("UPDATE tickets SET estado = 'Resuelto', fecha_resolucion = ? WHERE id = ?", (fecha_res, row['id']))
-                            conn.commit()
+                            supabase.table("tickets").update({
+                                "estado": "Resuelto",
+                                "fecha_resolucion": fecha_res
+                            }).eq("id", row['id']).execute()
+                            
                             st.success(f"Ticket #{row['id']} marcado como resuelto.")
                             st.rerun()
 
@@ -466,13 +421,15 @@ with tab2:
         with subtab_historial:
             st.markdown("<h4 style='color:#4a266d; margin-bottom:15px;'>Registro Histórico de Incidencias</h4>", unsafe_allow_html=True)
             
-            df_todos = pd.read_sql_query("SELECT * FROM tickets ORDER BY id DESC", conn)
+            # Consulta general a Supabase
+            res_todos = supabase.table("tickets").select("*").order("id", desc=True).execute()
+            df_todos = pd.DataFrame(res_todos.data)
             
             if df_todos.empty:
                 st.info("No hay registros guardados en la base de datos.")
             else:
                 total_registrados = len(df_todos)
-                df_resueltos = df_todos[df_todos['estado'] == 'Resuelto']
+                df_resueltos = df_todos[df_todos['estado'] == 'Resuelto'] if 'estado' in df_todos.columns else pd.DataFrame()
                 total_resueltos = len(df_resueltos)
                 
                 # Tarjetas resumen
@@ -510,9 +467,9 @@ with tab2:
                     st.info("Todavía no hay tickets marcados como resueltos.")
                 else:
                     for index, row in df_resueltos.iterrows():
-                        cat_str = str(row['categoria']) if row['categoria'] else "💻 Falla General"
-                        fecha_res = row['fecha_resolucion'] if row['fecha_resolucion'] else "Completado"
-                        nivel_str = str(row['nivel']) if row['nivel'] else "Sin Nivel"
+                        cat_str = str(row.get('categoria', '')) if row.get('categoria') else "💻 Falla General"
+                        fecha_res = row.get('fecha_resolucion') if row.get('fecha_resolucion') else "Completado"
+                        nivel_str = str(row.get('nivel', '')) if row.get('nivel') else "Sin Nivel"
                         
                         st.markdown(f"""
                             <div class="ticket-card prio-resuelto">
