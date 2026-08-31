@@ -1,7 +1,35 @@
 import streamlit as st
-import sqlite3
 import pandas as pd
 from datetime import datetime
+from supabase import create_client, Client
+
+# Conexión
+url: str = st.secrets["SUPABASE_URL"]
+key: str = st.secrets["SUPABASE_KEY"]
+supabase: Client = create_client(url, key)
+
+# Guardar ticket nuevo
+# (Dentro del bloque 'if boton_enviar:')
+data = {
+    "fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    "solicitante": solicitante,
+    "nivel": nivel,
+    "turno": turno,
+    "ubicacion": ubicacion,
+    "problema": problema,
+    "prioridad": prioridad,
+    "categoria": categoria,
+    "estado": "Pendiente"
+}
+supabase.table("tickets").insert(data).execute()
+
+# Cargar tickets (En la pestaña de Admin)
+response = supabase.table("tickets").select("*").order("id", desc=True).execute()
+df = pd.DataFrame(response.data)
+
+# Resolver/Borrar ticket
+# (Dentro del botón '✔ Resolver')
+supabase.table("tickets").delete().eq("id", row['id']).execute()
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
