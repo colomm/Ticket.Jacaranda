@@ -1,10 +1,14 @@
 import streamlit as st
 import pandas as pd
+import pytz
 from datetime import datetime
 from supabase import create_client, Client
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+
+# Configuración de Zona Horaria Argentina
+ZONA_AR = pytz.timezone('America/Argentina/Buenos_Aires')
 
 # 1. Conexión a Supabase
 url: str = st.secrets["SUPABASE_URL"]
@@ -229,8 +233,8 @@ with col_b:
     if not imagen_encontrada:
         st.title("🌳 Escuela del Jacarandá")
 
-# Validación dinámica de horario (09:00 a 12:00 hs)
-hora_actual = datetime.now().time()
+# Validación dinámica de horario (09:00 a 12:00 hs - Hora Argentina)
+hora_actual = datetime.now(ZONA_AR).time()
 hora_inicio = datetime.strptime("09:00", "%H:%M").time()
 hora_fin = datetime.strptime("12:00", "%H:%M").time()
 
@@ -287,7 +291,7 @@ with tab1:
             
             if boton_enviar:
                 if solicitante and ubicacion and problema:
-                    fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M")
+                    fecha_actual = datetime.now(ZONA_AR).strftime("%Y-%m-%d %H:%M")
                     
                     data_ticket = {
                         "fecha": fecha_actual,
@@ -418,7 +422,7 @@ with tab2:
                     with col_btn:
                         st.write("")
                         if st.button("✔ Resolver", key=f"resuelto_{row['id']}"):
-                            fecha_res = datetime.now().strftime("%Y-%m-%d %H:%M")
+                            fecha_res = datetime.now(ZONA_AR).strftime("%Y-%m-%d %H:%M")
                             supabase.table("tickets").update({
                                 "estado": "Resuelto",
                                 "fecha_resolucion": fecha_res
@@ -466,7 +470,7 @@ with tab2:
                     st.download_button(
                         label="📥 Exportar Reporte Completo (CSV)",
                         data=csv_data,
-                        file_name=f"historial_mantenimiento_{datetime.now().strftime('%Y%m%d')}.csv",
+                        file_name=f"historial_mantenimiento_{datetime.now(ZONA_AR).strftime('%Y%m%d')}.csv",
                         mime="text/csv",
                         use_container_width=True
                     )
