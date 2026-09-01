@@ -229,9 +229,19 @@ with col_b:
     if not imagen_encontrada:
         st.title("🌳 Escuela del Jacarandá")
 
-st.markdown("""
+# Validación dinámica de horario (09:00 a 12:00 hs)
+hora_actual = datetime.now().time()
+hora_inicio = datetime.strptime("09:00", "%H:%M").time()
+hora_fin = datetime.strptime("12:00", "%H:%M").time()
+
+if hora_inicio <= hora_actual <= hora_fin:
+    badge_estado = '<span class="status-badge" style="background-color: #f0fdf4; color: #166534; border-color: #bbf7d0;">🟢 Mesa de Ayuda Activa</span>'
+else:
+    badge_estado = '<span class="status-badge" style="background-color: #fef2f2; color: #991b1b; border-color: #fecaca;">🔴 Mesa de Ayuda Inactiva</span>'
+
+st.markdown(f"""
     <div style="text-align: center; margin-bottom: 25px;">
-        <span class="status-badge">🟢 Mesa de Ayuda Activa</span>
+        {badge_estado}
         <span class="status-badge" style="background-color: #f1f5f9; color: #475569; border-color: #e2e8f0; margin-left: 8px;">⏰ Atención: 09:00 a 12:00 hs</span>
     </div>
 """, unsafe_allow_html=True)
